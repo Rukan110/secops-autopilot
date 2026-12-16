@@ -1,0 +1,138 @@
+volumes:
+  pg_data:
+  shared_logs:
+  secops_socket:
+  secops_agent_state:
+
+networks:
+  edge-net:
+    driver: bridge
+  frontend-net:
+    driver: bridge
+    internal: true
+  scanner-net:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.28.1.0/24
+  remediator-net:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.29.1.0/24
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: secops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_lab_pg}
+      POSTGRES_DB: secops_db
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - frontend-net
+
+  redis:
+    image: redis:7-alpine
+    networks:
+      - frontend-net
+
+  vulnerable-target:
+    build: ./lab/vulnerable-target
+    container_name: vulnerable-target
+    init: true
+    cap_add:
+      - NET_ADMIN
+    environment:
+      SECOPS_AGENT_HMAC_KEY: ${SECOPS_AGENT_HMAC_KEY:?}
+    volumes:
+      - shared_logs:/shared/logs
+      - secops_socket:/var/run/secops
+      - secops_agent_state:/var/lib/secops_agent
+    networks:
+      scanner-net:
+        ipv4_address: 172.28.1.10
+      remediator-net:
+        ipv4_address: 172.29.1.10
+
+  clean-control-host:
+    build: ./lab/clean-control
+    container_name: clean-control-host
+    networks:
+      scanner-net:
+        ipv4_address: 172.28.1.20
+
+  attacker-lab:
+    build: ./lab/attacker-lab
+    container_name: attacker-lab
+    depends_on:
+      - vulnerable-target
+    networks:
+      scanner-net:
+        ipv4_address: 172.28.1.99
+
+  api:
+    build: ./platform/api
+    container_name: secops-api
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DATABASE_URL: postgresql://secops:${POSTGRES_PASSWORD:-changeme_lab_pg}@postgres:5432/secops_db
+      REDIS_URL: redis://redis:6379/0
+      ALLOWED_LAB_CIDRS: "172.28.1.0/24"
+      ADMIN_API_TOKEN: ${ADMIN_API_TOKEN:?}
+      REMEDIATOR_INTERNAL_TOKEN: ${REMEDIATOR_INTERNAL_TOKEN:?}
+      REMEDIATOR_URL: "http://remediator-worker:8001"
+      ENABLE_REMEDIATION: "true"
+    volumes:
+      - shared_logs:/shared/logs:ro
+      - ./platform/scanner-worker/app:/scanner:ro
+      - ./platform/blue-worker/app:/blue:ro
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - edge-net
+      - frontend-net
+      - scanner-net
+
+  scanner-worker:
+    build: ./platform/scanner-worker
+    container_name: scanner-worker
+    cap_add:
+      - NET_RAW
+    environment:
+      ALLOWED_LAB_CIDRS: "172.28.1.0/24"
+    volumes:
+      - shared_logs:/shared/logs:ro
+    networks:
+      - frontend-net
+      - scanner-net
+
+  remediator-worker:
+    build: ./platform/remediator-worker
+    container_name: remediator-worker
+    user: "1050:1050"
+    environment:
+      SECOPS_AGENT_HMAC_KEY: ${SECOPS_AGENT_HMAC_KEY:?}
+      REMEDIATOR_INTERNAL_TOKEN: ${REMEDIATOR_INTERNAL_TOKEN:?}
+    volumes:
+      - secops_socket:/var/run/secops
+    networks:
+      - frontend-net
+      - remediator-net
+
+  blue-worker:
+    build: ./platform/blue-worker
+    container_name: blue-worker
+    environment:
+      LLM_MODE: ${LLM_MODE:-replay}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - shared_logs:/shared/logs:ro
+    networks:
+      - edge-net
+      - frontend-net

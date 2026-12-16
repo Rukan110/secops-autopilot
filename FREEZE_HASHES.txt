@@ -1,0 +1,2 @@
+8520da570dfb2a8cdc56c3feac85575368d54d8c875ca8a2ecaf8be62f6e2f4b  lab/vulnerable-target/apply_agent.py
+351df45ba40147b21871228384e82a86ace9c184936423d0ed4cfc3c82a8d9ac  lab/vulnerable-target/entrypoint.sh
