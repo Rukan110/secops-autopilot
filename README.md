@@ -1,14 +1,9 @@
-# SecOps Autopilot — Validated Purple-Team Hardening Platform
+# SecOps Autopilot
 
-An autonomous, deterministic **Find -> Validate -> Fix -> Re-Verify** security engineering platform built with strict privilege separation, cryptographic request authentication, and crash-safe rollback.
+A validated purple-team platform that finds, verifies, fixes, and re-tests host security configurations using isolated networks, HMAC-signed requests, and automatic rollback.
 
-## Quickstart
-```bash
-export SECOPS_AGENT_HMAC_KEY=\$(python3 -c 'import secrets; print(secrets.token_hex(32))')
-export ADMIN_API_TOKEN=\$(python3 -c 'import secrets; print(secrets.token_hex(24))')
-export REMEDIATOR_INTERNAL_TOKEN=\$(python3 -c 'import secrets; print(secrets.token_hex(24))')
-
-docker compose down -v && docker compose up -d --build
-./scripts/verify_zones.sh
-python3 scripts/eval_harness.py
-```
+## Run the Demo
+- Export strong random values for `SECOPS_AGENT_HMAC_KEY`, `ADMIN_API_TOKEN`, and `REMEDIATOR_INTERNAL_TOKEN`.
+- Start all services with `docker compose down -v && docker compose up -d --build`.
+- Verify network isolation using `./scripts/verify_zones.sh`.
+- Execute the end-to-end check via `python3 run_e2e_test.py`.
